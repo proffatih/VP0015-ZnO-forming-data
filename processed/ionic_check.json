@@ -1,0 +1,19 @@
+{
+  "Vmax_reached": 1.838,
+  "1.60": {
+    "I_dynamic": 0.000107096,
+    "T_dynamic": 559.85,
+    "nmax_dynamic": 2.11332,
+    "I_static": 0.000113324,
+    "T_static": 579.341,
+    "I_change_pct": -5.4957467085524625
+  },
+  "1.84": {
+    "I_dynamic": 7.57391e-05,
+    "T_dynamic": 511.802,
+    "nmax_dynamic": 2.89209,
+    "I_static": 0.0001883667,
+    "T_static": 834.6344,
+    "I_change_pct": -59.79167230726026
+  }
+}

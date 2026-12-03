@@ -1,0 +1,13 @@
+real L=30, R=100, rf=2;
+border b1a(t=0,rf){x=t; y=0; label=1;}  border b1b(t=rf,R){x=t; y=0; label=1;}
+border b2(t=0,L){x=R; y=t; label=2;}
+border b3b(t=R,rf){x=t; y=L; label=3;}  border b3a(t=rf,0){x=t; y=L; label=3;}
+border b4(t=L,0){x=0; y=t; label=4;}
+border bi(t=0,L){x=rf; y=t; label=5;}    // filament wall (internal)
+mesh Th=buildmesh(b1a(6)+b1b(60)+b2(20)+b3b(60)+b3a(6)+b4(30)+bi(30));
+fespace Ph(Th,P0); Ph sig = (x<rf) ? 1e4 : 1.0;   // piecewise-constant per region
+fespace Vh(Th,P1); Vh u,v;
+problem P(u,v) = int2d(Th)(sig*x*(dx(u)*dx(v)+dy(u)*dy(v))) + on(1,u=0) + on(3,u=1);
+P;
+real I = int1d(Th,3)(sig*x*dy(u))*2*pi;
+cout << "nt=" << Th.nt << " I=" << I << endl;

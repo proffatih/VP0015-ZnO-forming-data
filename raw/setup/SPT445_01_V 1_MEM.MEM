@@ -1,0 +1,13 @@
+"Kullanici                  ","administrator"
+"23.08.2014","11:13:25"
+"Numune Kimlik              ","SPT445 Al/ZnO/Al 30nm "
+"Diyot Çapi            mm   ",.5
+"Dielektrik Sabiti          ",11
+"Numune Set Sicakligi  K    ",0
+"Vmin                  V    ",-2
+"Vmax                  V    ",2
+"Gerilimdeki artis     mV   ",.01
+"Ölçüler Arasý Bekleme s    ",.039
+"Öngörülen tek tarama süresi",16
+"Döngü Sayisi               ",1
+"Akim Limiti           mA   ",.00022

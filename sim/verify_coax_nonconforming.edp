@@ -1,0 +1,14 @@
+// Smoke test: axisymmetric (r,z) current continuity, 30 nm film, 2 nm-radius filament, adaptmesh
+real L=30, R=100, rf=2;            // nm
+border b1(t=0,R){x=t; y=0; label=1;}     // bottom electrode
+border b2(t=0,L){x=R; y=t; label=2;}
+border b3(t=R,0){x=t; y=L; label=3;}     // top electrode
+border b4(t=L,0){x=0; y=t; label=4;}     // axis
+mesh Th=buildmesh(b1(60)+b2(20)+b3(60)+b4(20));
+func sig = (x<rf) ? 1e4 : 1.0;           // filament conductivity contrast
+fespace Vh(Th,P1); Vh u,v;
+problem P(u,v) = int2d(Th)(sig*x*(dx(u)*dx(v)+dy(u)*dy(v))) + on(1,u=0) + on(3,u=1);
+P;
+for(int i=0;i<4;i++){ Th=adaptmesh(Th,u,err=0.01,hmin=0.05,hmax=5); u=u; P; }
+real I = int1d(Th,3)(sig*x*dy(u))*2*pi;
+cout << "nt=" << Th.nt << " I=" << I << endl;

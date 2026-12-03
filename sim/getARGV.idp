@@ -1,0 +1,9 @@
+// minimal command-line argument helpers (equivalent to FreeFEM's getARGV.idp)
+func int usedARGV(string after) {
+  int ret = -1;
+  for (int i = ARGV.n - 1; i >= 0; --i) if (ARGV[i] == after) { ret = i + 1; break; }
+  if (ret >= ARGV.n) ret = -1;
+  return ret;
+}
+func real getARGV(string after, real default) { real d = default; int k = usedARGV(after); if (k >= 0) d = atof(ARGV[k]); return d; }
+func string getARGV(string after, string default) { string d = default; int k = usedARGV(after); if (k >= 0) d = ARGV[k]; return d; }

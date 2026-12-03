@@ -1,0 +1,13 @@
+"Kullanici                  ","administrator"
+"15.08.2014","00:10:18"
+"Numune Kimlik              ","SPT439 Al/Zno/Zno1-x/ZnO/Al +-1.6v  1.6ma 1dng 10mv degsm 29la ayný kontak"
+"Diyot Çapi            mm   ",.5
+"Dielektrik Sabiti          ",11
+"Numune Set Sicakligi  K    ",0
+"Vmin                  V    ",-1.6
+"Vmax                  V    ",1.6
+"Gerilimdeki artis     mV   ",.01
+"Ölçüler Arasý Bekleme s    ",.039
+"Öngörülen tek tarama süresi",12.8
+"Döngü Sayisi               ",1
+"Akim Limiti           mA   ",.00176

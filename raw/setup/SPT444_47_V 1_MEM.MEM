@@ -1,0 +1,13 @@
+"Kullanici                  ","administrator"
+"23.08.2014","21:02:44"
+"Numune Kimlik              ",""
+"Diyot Çapi            mm   ",0
+"Dielektrik Sabiti          ",0
+"Numune Set Sicakligi  K    ",0
+"Vmin                  V    ",-1.8
+"Vmax                  V    ",1.8
+"Gerilimdeki artis     mV   ",.02
+"Ölçüler Arasý Bekleme s    ",.079
+"Öngörülen tek tarama süresi",14.4
+"Döngü Sayisi               ",5
+"Akim Limiti           mA   ",.00077

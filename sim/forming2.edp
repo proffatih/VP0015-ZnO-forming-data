@@ -1,0 +1,163 @@
+// =====================================================================================
+// Electro-thermal-ionic model of forming in Al/ZnO/(ZnO1-x)/ZnO/Al memristors  (FreeFEM 4.15)
+// Axisymmetric (x = r, y = z), lengths in nm.
+//   oxide:      div( sigma grad phi ) = 0
+//   whole stack: div( k grad T ) + sigma |grad phi|^2 = 0      (thermal time ~ns << sweep ~s)
+//   oxide:      dn/dt = div( D grad n + D/(kB T) n grad phi )  (O-vacancy, charge +, zero flux)
+//   sigma(n,T,E) = ss * n * exp(-Ea/kB (1/T - 1/T0)) * exp( b (T0/T) sqrt(|E| tox) ),
+//                  saturating at smax (metallic filament).
+// Pristine conduction is localised in a weak spot of radius rs (n = 1 inside, nout outside);
+// the ZnO1-x interlayer (thickness dx, centred) multiplies n by f. ss is calibrated so that the
+// modelled sub-threshold I-V matches the measured pristine median; b is the measured
+// Poole-Frenkel-type slope (ln(I/V) vs sqrt V). The forming voltage is then a prediction.
+// mode 0: quasi-static I-V (no ion motion) on 0.2..1.0 V   mode 1: ramp with compliance.
+// =====================================================================================
+include "getARGV.idp"
+int  mode  = getARGV("-mode", 1.);
+real tox   = getARGV("-t", 30.);
+real dxl   = getARGV("-dx", 0.);
+real fx    = getARGV("-fx", 1.);
+real rs    = getARGV("-rs", 10.);
+real ss    = getARGV("-ss", 1.);
+real bpf   = getARGV("-b", 2.4);
+real Ea    = getARGV("-Ea", 0.3);
+real Icc   = getARGV("-Icc", 1.1e-3);
+real Rs    = getARGV("-Rs", 0.);
+real rate  = getARGV("-rate", 0.0556);
+real V0    = getARGV("-V0", 0.3);
+real Vmax  = getARGV("-Vmax", 5.);
+real EaD   = getARGV("-EaD", 1.1);       // eV, O-vacancy migration enthalpy in ZnO (Liu et al. PRB 2016: 1.10 eV); 1.7 tested
+real D0    = getARGV("-D0", 1e-7);
+real kox   = getARGV("-kox", 3.);        // W/m/K, reactively sputtered ZnO film (Xu et al. 2012)
+real smax  = getARGV("-smax", 1e5);
+real nout  = getARGV("-nout", 1e-4);
+string outf = getARGV("-out", "out.csv");
+
+real kB = 8.617333e-5, T0 = 300.;
+real Rc = max(50., max(5.*rs, 0.6*tox));
+real te = 100.;
+real z1 = 0.5*(tox - dxl), z2 = 0.5*(tox + dxl);
+
+// ---------------- geometry -----------------------------------------------------------
+int nz = max(30, int(tox/1.5));
+border ob1(t=0, rs){x=t; y=0; label=10;}   border ob2(t=rs, Rc){x=t; y=0; label=10;}
+border ort(t=0, tox){x=Rc; y=t; label=12;}
+border ot2(t=Rc, rs){x=t; y=tox; label=11;} border ot1(t=rs, 0){x=t; y=tox; label=11;}
+border oa(t=tox, 0){x=0; y=t; label=13;}
+border sp(t=0, tox){x=rs; y=t; label=20;}                       // weak-spot wall
+border l1a(t=0, rs){x=t; y=z1; label=21;}  border l1b(t=rs, Rc){x=t; y=z1; label=21;}
+border l2a(t=0, rs){x=t; y=z2; label=22;}  border l2b(t=rs, Rc){x=t; y=z2; label=22;}
+border bb(t=0, Rc){x=t; y=-te; label=1;}   border br(t=-te, 0){x=Rc; y=t; label=3;}
+border ba(t=0, -te){x=0; y=t; label=13;}
+border tr(t=tox, tox+te){x=Rc; y=t; label=3;} border tt(t=Rc, 0){x=t; y=tox+te; label=2;}
+border ta(t=tox+te, tox){x=0; y=t; label=13;}
+int ns = max(8, int(rs/0.5)), no = 40;
+mesh Th;
+// trilayer: the axis, the spot wall and the outer wall are split at the interlayer planes
+border orA(t=0, z1){x=Rc; y=t; label=12;}  border orB(t=z1, z2){x=Rc; y=t; label=12;}  border orC(t=z2, tox){x=Rc; y=t; label=12;}
+border oaC(t=tox, z2){x=0; y=t; label=13;} border oaB(t=z2, z1){x=0; y=t; label=13;}   border oaA(t=z1, 0){x=0; y=t; label=13;}
+border spA(t=0, z1){x=rs; y=t; label=20;}  border spB(t=z1, z2){x=rs; y=t; label=20;}  border spC(t=z2, tox){x=rs; y=t; label=20;}
+int nzx = max(6, int(dxl/0.25)), nzh = max(15, int(z1/1.0));
+if (dxl > 0)
+  Th = buildmesh(ob1(ns)+ob2(no)+orA(nzh)+orB(nzx)+orC(nzh)+ot2(no)+ot1(ns)+oaC(nzh)+oaB(nzx)+oaA(nzh)
+                 +spA(nzh)+spB(nzx)+spC(nzh)+l1a(ns)+l1b(no)+l2a(ns)+l2b(no)
+                 +bb(20)+br(12)+ba(12)+tr(12)+tt(20)+ta(12));
+else
+  Th = buildmesh(ob1(ns)+ob2(no)+ort(nz)+ot2(no)+ot1(ns)+oa(nz)+sp(nz)+bb(20)+br(12)+ba(12)+tr(12)+tt(20)+ta(12));
+mesh Tox = trunc(Th, (y > 1e-9 && y < tox - 1e-9));
+
+fespace Vox(Tox, P1); fespace Pox(Tox, P0);
+fespace Vh(Th, P1);   fespace Ph(Th, P0);
+
+Pox n0p = ((x < rs) ? 1. : nout) * ((dxl > 0 && y > z1 && y < z2) ? fx : 1.);
+Vox n = n0p, nold, w;
+Vox phi = 0, v;
+Vh T = T0, Tt;
+Ph kk = (y < 0 || y > tox) ? 237. : kox;
+Vox Tox1 = T0;
+Pox sg, Ex, Pj, Dn, mu;
+Ph qJ;
+real Icell = 0., Vdev = 0., Itot = 0., Vcur = 0.;
+// field enhancement applied with the device voltage (as the measured b is defined); a local-field
+// form is ill-posed at the spot/electrode corner where the field is singular
+
+macro updSigma() Tox1 = T; sg = ss*n*exp(-Ea/kB*(1./Tox1 - 1./T0))*exp(bpf*(T0/Tox1)*sqrt(abs(Vcur))); sg = sg/(1. + sg/smax); // EOM
+
+macro solveET(VV)
+{
+  Vcur = VV;
+  for (int k = 0; k < 80; k++) {
+    real Tp = T[].max, Ip = Icell;
+    updSigma
+    solve EL(phi, v) = int2d(Tox)(sg * x * (dx(phi)*dx(v) + dy(phi)*dy(v))) + on(10, phi = 0) + on(11, phi = VV);
+    updSigma
+    Pj = sg * (dx(phi)^2 + dy(phi)^2);
+    qJ = 0.; qJ = Pj; qJ = (y > 0 && y < tox) ? qJ : 0.;
+    Vh Tn, Tw;
+    solve TH(Tn, Tw) = int2d(Th)(kk * x * (dx(Tn)*dx(Tw) + dy(Tn)*dy(Tw))) - int2d(Th)(qJ * x * Tw) + on(1, 2, Tn = T0);
+    T = 0.5*T + 0.5*Tn;
+    Icell = 2.*pi*1e-9 * int1d(Tox, 11)(sg * x * dy(phi));
+    if (abs(T[].max - Tp) < 0.1 && abs(Icell - Ip) < 1e-3*abs(Icell) + 1e-15) break;
+  }
+}
+// EOM
+
+ofstream fo(outf);
+if (mode == 0) {
+  fo << "V,I_A,Tmax_K" << endl;
+  real dV = getARGV("-dV", 0.05), Vrun = -1;
+  real Vs = getARGV("-Vs", 0.2);
+  real Istop = getARGV("-Istop", 1.);
+  real Vdump = getARGV("-Vdump", -1.);
+  string dumpf = getARGV("-dumpf", "fields.csv");
+  bool dumped = false;
+  for (real VV = Vs; VV <= Vmax + 1e-9; VV += dV) {
+    solveET(VV)
+    fo << VV << "," << Icell << "," << T[].max << endl;
+    if (T[].max > 800.) { Vrun = VV; break; }
+    if (Icell > Istop) break;
+    if (Vdump > 0 && VV >= Vdump - 1e-9 && !dumped) {
+      ofstream fd(dumpf);
+      fd << "r_nm,z_nm,T_K,sigma_Spm,J_Apm2" << endl;
+      real rmax = min(Rc, 4.*rs);
+      for (real zz = -20.; zz <= tox + 20.0001; zz += max(0.25, tox/120.)) for (real rr = 0.; rr <= rmax + 1e-9; rr += rmax/80.) {
+        real Tv = T(rr, zz), sv = 0, jv = 0;
+        if (zz > 0 && zz < tox) { sv = sg(rr, zz); jv = sv*sqrt(dx(phi)(rr, zz)^2 + dy(phi)(rr, zz)^2)*1e9; }
+        fd << rr << "," << zz << "," << Tv << "," << sv << "," << jv << endl;
+      }
+      dumped = true;
+    }
+  }
+  cout << "VRUN=" << Vrun << endl;
+  cout << "IVDONE" << endl;
+} else {
+  fo << "t_s,Vapp,Vdev,I_A,Tmax_K,nmax,rfil_nm" << endl;
+  real dt = 0.01/rate, tnow = V0/rate, Vapp = V0, Vf = -1, Tf = T0, rff = 0;
+  bool inCC = false;
+  Vdev = V0;
+  while (Vapp < Vmax && !inCC) {
+    tnow += dt; Vapp = rate*tnow;
+    // device voltage with series resistance and compliance: fixed point on Vdev
+    for (int j = 0; j < 30; j++) {
+      solveET(Vdev)
+      real Vn = Vapp - Icell*Rs;
+      if (Icell > Icc) { Vn = min(Vn, Vdev*(Icc/Icell)^0.5); inCC = true; }
+      if (abs(Vn - Vdev) < 2e-4) { Vdev = Vn; break; }
+      Vdev = 0.5*Vdev + 0.5*Vn;
+    }
+    // vacancy drift-diffusion (implicit Euler, zero flux)
+    Tox1 = T;
+    Dn = D0*exp(-EaD/(kB*Tox1)) * 1e18;      // nm^2/s
+    mu = Dn/(kB*Tox1);                         // nm^2/(V s)
+    nold = n;
+    solve DD(n, w) = int2d(Tox)(x*n*w/dt) - int2d(Tox)(x*nold*w/dt)
+                     + int2d(Tox)(x*Dn*(dx(n)*dx(w) + dy(n)*dy(w)))
+                     + int2d(Tox)(x*mu*n*(dx(phi)*dx(w) + dy(phi)*dy(w)));
+    real nax = n(0, tox/2), rf = 0.;
+    for (real rr = 0.; rr < Rc; rr += 0.1) { if (n(rr, tox/2) < 0.5*nax) { rf = rr; break; } }
+    fo << tnow << "," << Vapp << "," << Vdev << "," << Icell << "," << T[].max << "," << n[].max << "," << rf << endl;
+    if (inCC) { Vf = Vapp; Tf = T[].max; rff = rf; }
+    dt = (T[].max > 450.) ? 0.002/rate : 0.01/rate;
+  }
+  cout << "RESULT Vform=" << Vf << " Tmax=" << Tf << " I=" << Icell << " rfil=" << rff << endl;
+}
